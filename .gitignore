@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+build/
+my-review/
+*-report/
+.ruff_cache/
+.venv/
+demo/
+*.env
+Tracefold-review*.html
