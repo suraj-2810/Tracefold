@@ -1,0 +1,120 @@
+<style data-studio>
+  #openStudio {
+    margin-left: auto;
+  }
+  #studio .endpoint {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 100px;
+    gap: 12px;
+  }
+  #studio input {
+    display: block;
+    width: 100%;
+    background: white;
+    margin-top: 7px;
+  }
+  #studio select {
+    text-overflow: ellipsis;
+  }
+  #studio summary {
+    cursor: pointer;
+    font-weight: 550;
+  }
+  #studio .proof {
+    white-space: pre-wrap;
+  }
+  #studio .row {
+    flex-wrap: wrap;
+  }
+  #generate {
+    margin-top: 12px;
+  }
+  #studioStatus {
+    color: var(--muted);
+  }
+  #studioStatus.error {
+    color: var(--orange);
+  }
+  #removeDraft {
+    color: var(--orange);
+    margin-top: 18px;
+  }
+  #closeStudio {
+    font-size: 24px;
+  }
+  @media (max-width: 780px) {
+    .intro {
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .intro > div {
+      flex-basis: 100%;
+    }
+    #openStudio {
+      margin-left: 0;
+    }
+  }
+</style>
+<dialog id="studio" data-studio aria-labelledby="studioTitle">
+  <div class="row">
+    <span class="eyebrow">Report editor &nbsp; / &nbsp; 127.0.0.1</span>
+    <button id="closeStudio" aria-label="Close local model panel">×</button>
+  </div>
+  <h2 id="studioTitle">Local model</h2>
+  <p>
+    Start a trusted server on this computer. Check that it runs your model
+    locally and has cloud forwarding disabled.
+  </p>
+  <div class="endpoint section">
+    <label
+      >Runtime
+      <select id="runtime">
+        <option value="ollama">Ollama</option>
+        <option value="compatible">OpenAI-compatible</option>
+      </select>
+    </label>
+    <label
+      >Port<input
+        id="port"
+        type="number"
+        min="1024"
+        max="65535"
+        required
+        value="11434"
+    /></label>
+  </div>
+  <button class="save" id="connectModel">Connect</button>
+  <p role="status" id="studioStatus">Connect to list available models.</p>
+  <div id="modelOptions" class="section" hidden>
+    <label>Chat model<select id="model"></select></label>
+    <label
+      >Draft
+      <select id="task">
+        <option value="summary">Release briefing</option>
+        <option value="retest">Retest checklist</option>
+      </select>
+    </label>
+    <details>
+      <summary>Preview assessment data</summary>
+      <pre class="proof" id="stats"></pre>
+    </details>
+    <p>
+      Only these totals and a writing instruction go to the selected model.
+      Generation may load it into memory.
+    </p>
+    <button id="generate" class="primary">Generate draft</button>
+  </div>
+  <div class="section" id="draftPreview" hidden>
+    <b>Review before including</b>
+    <p class="proof" id="draftText" dir="auto"></p>
+    <p>
+      Check the wording and numbers against the report. Drafts cannot change
+      test results.
+    </p>
+    <div class="row">
+      <button class="primary" id="includeDraft">Include in report</button>
+      <button id="discardDraft">Discard</button>
+    </div>
+  </div>
+  <button id="removeDraft" hidden>Remove draft from report</button>
+</dialog>

@@ -386,6 +386,13 @@ function report() {
   <h3>Executive summary</h3>
   <p>${passed} of ${total} policy cases passed. Failed cases total ${failed}, grouped into ${active.length} open findings. Unverified cases total ${untested}. ${db.baseline ? "Retesting showed " + fixed + " fixes and " + regressions + " regressions." : "No baseline was supplied."}</p>
   <p>${severity.map((s, k) => s + " " + grouped[k]).join(" · ")} (open findings)</p>
+  ${
+    db.modelDraft
+      ? `<section class="section"><h3>Model-generated draft</h3>
+  <div class="mono" style="overflow-wrap:anywhere">${esc(db.modelDraft.model)}</div>
+  <p class="memo" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(db.modelDraft.text)}</p></section>`
+      : ""
+  }
   <h3 class="section">Method and limitations</h3>
   <p>Offline comparison of recorded authorization decisions against a supplied policy. Comparison mode: ${esc(db.comparison)}. Results cover only these cases. Priority reflects the supplied severity. A missing result or test error cannot verify a fix.</p>
   <h3 class="section">Finding register</h3>
@@ -403,6 +410,16 @@ function report() {
 }
 function saveReview() {
   const clone = document.documentElement.cloneNode(true);
+  clone
+    .querySelectorAll("[data-studio]")
+    .forEach((element) => element.remove());
+  const policy = clone.querySelector(
+    'meta[http-equiv="Content-Security-Policy"]',
+  );
+  policy.content = policy.content.replace(
+    /connect-src [^;]+/,
+    "connect-src 'none'",
+  );
   clone.querySelector("#data").textContent = JSON.stringify(db).replace(
     /</g,
     "\\u003c",

@@ -19,6 +19,28 @@ The second command opens the report on macOS. On other platforms, open that file
 
 [Read the Cedar Archive walkthrough](docs/attributes.md) for the local WSGI integration, attribute rules, SQLite archive and CLI examples. The app runs 48 requests per release. The first release has one seeded policy mismatch. The second passes all 48 checks.
 
+## Connect a local chat model (optional)
+
+Start a local server with a chat model you already have. Tracefold uses Ollama on port `11434` or an OpenAI-compatible server such as LM Studio on port `1234` by default. You can change the port. The server must accept requests on `127.0.0.1` without an API key.
+
+Launch the editor with one of these commands from the repository root.
+
+```sh
+python3 studio.py                               # Juniper Ledger demo
+python3 studio.py build/archive/2/results.json  # Your saved results after the archive demo
+```
+
+1. Open **Local model**, select the runtime and click **Connect**.
+2. Pick a chat model from the returned list. Choose a release briefing or a retest checklist.
+3. Expand **Preview assessment data** to check the totals, then click **Generate draft**.
+4. Check the draft against the evidence. Choose **Include in report** or **Discard**. Reopen **Local model** to replace or remove an included draft.
+
+**Save review** keeps the accepted text and model name in an offline HTML copy. **Export PDF** includes the same labeled section. Save before closing the tab. Press Ctrl+C in the terminal to stop the editor.
+
+The editor sends a fixed writing instruction and aggregate counts, including whether a baseline exists. It leaves out names, evidence IDs and notes. Tracefold only contacts the local port, but a runtime can forward requests. Use a trusted server with cloud features disabled. Tracefold filters known remote model labels and cannot independently verify where inference runs.
+
+The editor reads a trusted Tracefold JSON result or the bundled demo. It never writes back to the result, history database or CI gate. The regular CLI and standalone HTML work without a model. Model files are managed by your runtime.
+
 ## Reproduce the role-only review
 
 The CLI and demos use the standard library. Run these from the repository root.
