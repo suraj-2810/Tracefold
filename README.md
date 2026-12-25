@@ -1,14 +1,27 @@
-# Tracefold
+# Tracefold 2.0
 
 An offline regression tester for role-based access control. Give it an expected policy and two sets of authorization decisions. It shows which permissions changed, who was affected and which fixes still need evidence.
 
-The sample app has a subtle reporting problem. In build 104, a member could read a teammate’s profile. In 105 the same test errored. Counting that as a fix would hide an unresolved issue. Tracefold keeps the case **unverified** until a later build returns the expected denial.
+The Juniper Ledger sample has a subtle reporting problem. In build 104, a member could read a teammate’s profile. In 105 the same test errored. Counting that as a fix would hide an unresolved issue. Tracefold keeps the case **unverified** until a later build returns the expected denial.
 
 ![Tracefold’s role matrix and findings for the Juniper Ledger fixture](docs/review.png)
 
-## Reproduce the review
+## Try the context-aware demo
 
-Use Python 3.9 or newer with SQLite support. The CLI and demos use the standard library. Run these from the repository root.
+Use Python 3.10+ with SQLite. No package installation is required.
+
+```sh
+python3 -m examples.archive
+open build/archive/2/review.html
+```
+
+The second command opens the report on macOS. On other platforms, open that file in a browser. Select the fixed finding to see how an unmanaged device changed an editor’s download permission. **History** compares the two runs.
+
+[Read the Cedar Archive walkthrough](docs/attributes.md) for the local WSGI integration, attribute rules, SQLite archive and CLI examples. The app runs 48 requests per release. The first release has one seeded policy mismatch. The second passes all 48 checks.
+
+## Reproduce the role-only review
+
+The CLI and demos use the standard library. Run these from the repository root.
 
 ```sh
 python3 run_demo.py
@@ -42,7 +55,7 @@ python3 tracefold.py my-review --against build/before/results.json -o build/afte
 | `scope.json` | Project, assessor, authorization reference, ISO date, build and asset allowlist. Set `demo` to false. |
 | `policy.csv` | One row per asset, role, action, resource and relation. Supply the expected decision, severity and owner. |
 | `current.csv` | The same five keys plus an observed decision and an opaque evidence ID. |
-| `baseline.csv` | Optional earlier observations. Required when neither `--initial` nor `--against` is set. |
+| `baseline.csv` | Optional earlier observations. Required when none of `--initial`, `--against` or `--from-run` is set. |
 
 Use exact CSV headers and order. Labels start with an ASCII letter or digit and allow letters, digits, dots, colons, underscores and hyphens, up to 90 characters. The limit is 10,000 cases. Expect `allow` or `deny`. Observations can also be `error`. Severity comes from the policy author.
 

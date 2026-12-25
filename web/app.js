@@ -36,7 +36,7 @@ const title = (i) => {
       ["team", "team record"],
       ["external", "other tenant"],
     ]).get(i.relation) || clean(i.relation);
-  return cap(subject) + " · " + relation;
+  return cap(subject) + " · " + relation + (i.context ? " · " + i.context : "");
 };
 const advice = (i) =>
   i.status === "Untested"
@@ -152,6 +152,27 @@ function overview() {
 function options(values) {
   return values.map((s) => "<option>" + esc(s) + "</option>").join("");
 }
+const hasContext = !!db.attributePolicy;
+if (db.history?.length)
+  document.querySelector('[data-tab="History"]').hidden = false;
+function historyView() {
+  $("panel").innerHTML =
+    `<div class="tool"><h2>Assessment history</h2><span class="small">Same project and policy · latest 20 through run #${esc(db.runId)}</span></div>
+    <div class="scroll"><table><thead><tr><th>Run</th><th>Build</th><th>Stored (UTC)</th><th>Decisions</th><th>Passed</th><th>Failed</th><th>Unknown</th></tr></thead><tbody>
+    ${db.history
+      .map(
+        (
+          r,
+        ) => `<tr class="${r.id === db.runId ? "currentRun" : ""}"><td class="mono">#${esc(r.id)}</td><td>${esc(r.build)}</td><td>${esc(r.created)}</td>
+       <td><div class="outcomes" aria-hidden="true">${["passed", "failed", "unknown"].map((k) => '<i class="' + k + '" style="flex:' + Number(r[k]) + '"></i>').join("")}</div></td><td>${esc(r.passed)}</td><td>${esc(r.failed)}</td><td>${esc(r.unknown)}</td></tr>`,
+      )
+      .join("")}</tbody></table></div>
+    <p class="section">This report includes summary counts only for earlier runs. Use the run number with <code>--restore</code> and the original database to export a full assessment.</p>`;
+}
+function ruleTrace(c) {
+  if (!c.context) return "";
+  return `<div class="trace"><div class="small">Context / ${esc(c.context)}</div><code>${esc(c.attributes)}</code><div class="path">Role <b>${esc(c.baseDecision)}</b> → Expected <b>${esc(c.expected)}</b> → Observed <b>${esc(c.observed)}</b></div><code>Matching restrictions · ${esc(c.guards)}</code></div>`;
+}
 function show(view) {
   tab = view;
   page = 0;
@@ -159,6 +180,7 @@ function show(view) {
     b.classList.toggle("active", b.dataset.tab === tab);
     b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
   });
+  if (view === "History") return historyView();
   if (view === "Scope") return scopeView();
   if (view === "Report") return report();
   const matrix = tab === "Test matrix";
@@ -166,11 +188,12 @@ function show(view) {
     `<div class="tool"><h2>${tab} <span class="count" id="count"></span></h2>
   <div class="filters"><input id="q" type="search" aria-label="Search" placeholder="Search role, asset, evidence…">
   ${matrix ? '<select id="role" aria-label="Role">' + options(["All roles", ...new Set(cases.map((c) => c.role))]) + "</select>" : ""}
+  ${matrix && hasContext ? '<select id="context" aria-label="Context">' + options(["All contexts", ...Object.keys(db.attributePolicy.contexts)]) + "</select>" : ""}
   <select id="severity" aria-label="Severity">${options(["All severities", ...severity])}</select>
   <select id="status" aria-label="Result">${options(matrix ? ["All results", "Pass", "Fail", "Untested"] : ["All states", "Open", "Persistent", "Regression", "First seen", "Unverified", "Fixed"])}</select></div></div>
   <div class="card"><div class="scroll" id="list"></div><div class="pager" id="pager"></div></div>`;
   for (const id of matrix
-    ? ["q", "severity", "status", "role"]
+    ? ["q", "severity", "status", "role", ...(hasContext ? ["context"] : [])]
     : ["q", "severity", "status"])
     $(id).oninput = () => {
       page = 0;
@@ -184,6 +207,13 @@ function draw() {
   const status = $("status").value,
     sev = $("severity").value;
   const rows = (matrix ? cases : issues).filter((i) => {
+    if (
+      matrix &&
+      hasContext &&
+      $("context").selectedIndex &&
+      i.context !== $("context").value
+    )
+      return false;
     if (matrix && $("role").selectedIndex && $("role").value !== i.role)
       return false;
     if ($("severity").selectedIndex && sev !== i.severity) return false;
@@ -210,6 +240,7 @@ function draw() {
         "Action",
         "Resource",
         "Relation",
+        ...(hasContext ? ["Context", "Role grant", "Restrictions"] : []),
         "Policy",
         "Observed",
         "Result",
@@ -228,7 +259,7 @@ function draw() {
         .slice(start, start + perPage)
         .map((i) =>
           matrix
-            ? `<tr><td>${esc(i.asset)}</td><td>${esc(i.role)}</td><td>${esc(i.action)}</td><td>${esc(i.resource)}</td><td>${esc(i.relation)}</td><td>${esc(i.expected)}</td><td>${esc(i.observed)}</td><td>${tag(i.status)}</td><td class="mono">${esc(i.evidence || "—")}</td></tr>`
+            ? `<tr><td>${esc(i.asset)}</td><td>${esc(i.role)}</td><td>${esc(i.action)}</td><td>${esc(i.resource)}</td><td>${esc(i.relation)}</td>${hasContext ? `<td>${esc(i.context)}<small>${esc(i.attributes)}</small></td><td>${esc(i.baseDecision)}</td><td>${esc(i.guards)}</td>` : ""}<td>${esc(i.expected)}</td><td>${esc(i.observed)}</td><td>${tag(i.status)}</td><td class="mono">${esc(i.evidence || "—")}</td></tr>`
             : `<tr data-i="${issues.indexOf(i)}"><td class="mono">${esc(i.id)}</td>
       <td><button>${esc(title(i))}</button><small>${esc(i.asset)} &nbsp;·&nbsp; ${esc(impact(i))}</small></td>
       <td>${tag(i.severity)}</td><td>${i.indexes.length}</td><td>${state(i.state)}</td><td>${esc(i.review || "Pending")}</td><td class="arrow">›</td></tr>`,
@@ -270,6 +301,7 @@ function proof(i) {
       (
         c,
       ) => `<div class="proof"><strong>${esc(c.role)} · expected ${esc(c.expected)}</strong>
+    ${ruleTrace(c)}
     ${db.baseline ? "<code>Baseline &nbsp;" + esc(c.priorDecision) + " · " + esc(c.previous || "No evidence") + "</code>" : ""}
     <code>Current &nbsp; ${esc(c.observed)} · ${esc(c.evidence || "No evidence")}</code><code>${esc(c.caseId)}</code></div>`,
     )
@@ -315,11 +347,31 @@ function scopeView() {
       ["Build", scope.build],
       ["Roles", [...new Set(cases.map((c) => c.role))].join(", ")],
       ["Comparison", db.comparison],
+      [
+        "Policy type",
+        hasContext ? "Role grants with attribute restrictions" : "Role grants",
+      ],
       ["Policy fingerprint", db.policyId],
     ])}
+  ${
+    hasContext
+      ? `<h3>Attribute restrictions</h3>${Object.entries(
+          db.attributePolicy.deny,
+        )
+          .map(
+            ([name, match]) =>
+              `<div class="trace"><strong>${esc(name)}</strong><code>Deny when ${esc(
+                Object.entries(match)
+                  .map(([k, v]) => k + " = " + v)
+                  .join(" and "),
+              )}</code></div>`,
+          )
+          .join("")}`
+      : ""
+  }
   <p>Only listed asset labels are accepted. The supplied authorization reference is recorded as provided. Tracefold cannot verify permission or the authenticity of the evidence.</p></div>
   <div class="card pad"><h3>How to read the results</h3><p>Each case compares a recorded decision against the same policy for a role, action, asset, resource and relationship. Missing records and errors count as unverified. Pass rate excludes them. Coverage includes all policy cases in its denominator.</p>
-  <p>Open findings group failed cases across roles when their asset, action, resource, relationship, expected decision, severity, owner and retest state match. Severity comes from your policy. Review notes never override observed results.</p>
+  <p>Open findings group failed cases across roles when their asset, action, resource, relationship, expected decision, severity, owner, context and retest state match. Severity comes from your policy. Review notes never override observed results.</p>
   <p>A regression passed previously. A persistent issue failed both times. A fixed case previously failed and now passes. First seen means there was no conclusive baseline.</p></div>`;
 }
 function report() {

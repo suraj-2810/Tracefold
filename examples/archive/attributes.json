@@ -1,0 +1,12 @@
+{
+  "contexts": {
+    "office": {"device": "managed", "session": "verified"},
+    "personal": {"device": "unmanaged", "session": "verified"},
+    "expired": {"device": "managed", "session": "expired"},
+    "locked": {"device": "unmanaged", "session": "expired"}
+  },
+  "deny": {
+    "session-expired": {"session": "expired"},
+    "download-requires-managed": {"action": "download", "device": "unmanaged"}
+  }
+}

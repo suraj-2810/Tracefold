@@ -1,16 +1,19 @@
-#!/usr/bin/env python3
 """Tracefold: offline access-control regression checks and engagement reporting."""
 
 import argparse
 import csv
 import json
 import re
+import sqlite3
 import sys
 from collections import Counter, defaultdict
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+import attributes
+import history
 
 BASE = Path(__file__).resolve().parent
 KEY = ("asset", "role", "action", "resource", "relation")
@@ -25,7 +28,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def load_rows(path, fields, scope):
+def load_rows(path, fields, scope, keys=KEY):
     rows = {}
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file, strict=True)
@@ -39,7 +42,7 @@ def load_rows(path, fields, scope):
                 None not in row and all(TOKEN.fullmatch(v or "") for v in row.values()),
                 f"{where}: malformed or empty field. Use labels and evidence IDs only.",
             )
-            ident = tuple(row[k] for k in KEY)
+            ident = tuple(row[k] for k in keys)
             require(ident[0] in scope, f"{where}: asset outside approved scope")
             require(ident not in rows, f"{where}: repeated case")
             require(len(rows) < 10000, "Limit each assessment to 10,000 cases")
@@ -91,14 +94,20 @@ def fingerprint(parts):
     return sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
 
 
-def read_previous(path, scope, policy):
+def read_previous(path, scope, policy, keys=KEY, overlay=None):
     """Reject changes to the tested population or expectations before comparing."""
-    prior = json.loads(path.read_text(encoding="utf8"))
+    prior = (
+        path if isinstance(path, dict) else json.loads(path.read_text(encoding="utf8"))
+    )
     require(
         isinstance(prior, dict)
         and isinstance(prior.get("scope"), dict)
         and isinstance(prior.get("cases"), list),
         "Invalid previous results",
+    )
+    require(
+        prior.get("attributePolicy") == overlay,
+        "Attribute policy changed. Start a new assessment.",
     )
     earlier = prior["scope"]
     require(
@@ -112,14 +121,15 @@ def read_previous(path, scope, policy):
     seen = set()
     for case in prior["cases"]:
         require(
-            isinstance(case, dict) and all(isinstance(case.get(k), str) for k in KEY),
+            isinstance(case, dict) and all(isinstance(case.get(k), str) for k in keys),
             "Malformed previous case",
         )
-        ident = tuple(case[k] for k in KEY)
+        ident = tuple(case[k] for k in keys)
         require(
             ident in policy
             and ident not in seen
-            and case.get("expected") == policy[ident]["expected"],
+            and case.get("expected") == policy[ident]["expected"]
+            and case.get("baseDecision") == policy[ident].get("baseDecision"),
             "Case set or policy changed. Start a new assessment.",
         )
         seen.add(ident)
@@ -141,13 +151,21 @@ def evaluate(folder, baseline=True, against=None):
     scope = check_scope(folder / "scope.json")
     policy = load_rows(folder / "policy.csv", POLICY, scope["assets"])
     require(policy, "Empty policy")
-    now = load_rows(folder / "current.csv", RUN, scope["assets"])
+    config = folder / "attributes.json"
+    keys, fields, overlay = KEY, RUN, None
+    if config.exists():
+        policy, overlay = attributes.expand(config, policy, KEY)
+        keys = (*KEY, "context")
+        fields = (*keys, "observed", "evidence")
+    now = load_rows(folder / "current.csv", fields, scope["assets"], keys)
     if against is not None:
         require(baseline, "Choose either an initial run or a prior result")
-        old = read_previous(against, scope, policy)
+        old = read_previous(against, scope, policy, keys, overlay)
     else:
         old = (
-            load_rows(folder / "baseline.csv", RUN, scope["assets"]) if baseline else {}
+            load_rows(folder / "baseline.csv", fields, scope["assets"], keys)
+            if baseline
+            else {}
         )
     require(
         not ((now.keys() | old.keys()) - policy.keys()),
@@ -156,10 +174,10 @@ def evaluate(folder, baseline=True, against=None):
     cases, groups = [], defaultdict(list)
     for ident, rule in sorted(policy.items()):
 
-        def verdict(record):
+        def verdict(record, expected=rule["expected"]):
             if record is None or record["observed"] == "error":
                 return "Untested"
-            return "Pass" if record["observed"] == rule["expected"] else "Fail"
+            return "Pass" if record["observed"] == expected else "Fail"
 
         curr, prev = now.get(ident), old.get(ident)
         status, before = verdict(curr), verdict(prev)
@@ -200,9 +218,9 @@ def evaluate(folder, baseline=True, against=None):
                     "state",
                 )
             )
-            groups[group_key].append(len(cases) - 1)
+            groups[group_key + (entry.get("context"),)].append(len(cases) - 1)
     issues = []
-    for key, indexes in groups.items():
+    for indexes in groups.values():
         case = cases[indexes[0]]
         # Each group has a stable identity for this exact set of roles.
         identity = fingerprint(sorted(cases[j]["caseId"] for j in indexes))
@@ -219,19 +237,25 @@ def evaluate(folder, baseline=True, against=None):
     )
     require(len({i["id"] for i in issues}) == len(issues), "Finding ID collision")
     require(len({c["caseId"] for c in cases}) == len(cases), "Case ID collision")
-    return dict(
-        scope=scope,
-        baseline=baseline,
-        cases=cases,
-        issues=issues,
-        comparison="Matched policy"
+    policy_parts = [(key, rule["expected"]) for key, rule in sorted(policy.items())]
+    if overlay:
+        policy_parts.append(json.dumps(overlay, sort_keys=True))
+        policy_parts.append(
+            [(key, rule["baseDecision"]) for key, rule in sorted(policy.items())]
+        )
+    return {
+        "version": "2.0",
+        "attributePolicy": overlay,
+        "scope": scope,
+        "baseline": baseline,
+        "cases": cases,
+        "issues": issues,
+        "comparison": "Matched policy"
         if against
         else ("CSV baseline" if baseline else "Initial run"),
-        policyId=fingerprint(
-            [(key, rule["expected"]) for key, rule in sorted(policy.items())]
-        ),
-        counts=dict(Counter(c["status"] for c in cases)),
-    )
+        "policyId": fingerprint(policy_parts),
+        "counts": dict(Counter(c["status"] for c in cases)),
+    }
 
 
 def make_report(data):
@@ -259,7 +283,9 @@ def junit(data):
         errors=str(counts.get("Untested", 0)),
     )
     for case in data["cases"]:
-        label = " / ".join(case[key] for key in KEY)
+        label = " / ".join(case[key] for key in KEY) + (
+            " / " + case["context"] if "context" in case else ""
+        )
         item = ET.SubElement(root, "testcase", name=label, classname=case["asset"])
         if case["status"] != "Pass":
             kind = "failure" if case["status"] == "Fail" else "error"
@@ -287,6 +313,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "folder",
+        nargs="?",
         type=Path,
         help="Directory containing scope, policy and observation files",
     )
@@ -301,8 +328,33 @@ def main(argv=None):
     parser.add_argument(
         "--gate", action="store_true", help="Exit 1 for any failed or untested case"
     )
+    parser.add_argument("--version", action="version", version="Tracefold 2.0")
+    parser.add_argument("--db", type=Path, help="Opt into SQLite run history")
+    mode.add_argument(
+        "--list-runs", action="store_true", help="List stored assessments"
+    )
+    mode.add_argument(
+        "--restore", type=int, metavar="ID", help="Export a stored assessment"
+    )
+    mode.add_argument(
+        "--from-run", type=int, metavar="ID", help="Compare with an archived assessment"
+    )
     args = parser.parse_args(argv)
+    if (
+        args.list_runs or args.restore is not None or args.from_run is not None
+    ) and not args.db:
+        parser.error("History operations require --db")
+    if (args.list_runs or args.restore is not None) == bool(args.folder):
+        parser.error("Supply a folder only when evaluating new decisions")
     try:
+        if args.list_runs:
+            history.listing(args.db)
+            return 0
+        if args.db and args.db.resolve() in {
+            (args.output / name).resolve()
+            for name in ("results.json", "review.html", "matrix.csv", "junit.xml")
+        }:
+            raise ValueError("History path conflicts with a report")
         if (
             args.against
             and args.against.resolve() == (args.output / "results.json").resolve()
@@ -310,9 +362,23 @@ def main(argv=None):
             raise ValueError(
                 "Choose a new output directory to preserve the prior result"
             )
-        result = evaluate(args.folder, not args.initial, args.against)
+        if args.restore is not None:
+            result = history.load(args.db, args.restore)
+        else:
+            previous = (
+                history.load(args.db, args.from_run)
+                if args.from_run is not None
+                else args.against
+            )
+            result = evaluate(args.folder, not args.initial, previous)
+            if args.from_run is not None:
+                result["comparison"] = f"Matched policy · run #{args.from_run}"
+            if args.db:
+                result = history.load(args.db, history.save(args.db, result))
+        if args.db:
+            print("Run #" + str(result["runId"]))
         export(result, args.output)
-    except (OSError, ValueError, csv.Error, RecursionError) as error:
+    except (sqlite3.Error, OSError, ValueError, csv.Error, RecursionError) as error:
         print(f"Assessment stopped: {error}", file=sys.stderr)
         return 2
     counts = result["counts"]

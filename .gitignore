@@ -9,3 +9,4 @@ my-review/
 demo/
 *.env
 Tracefold-review*.html
+*.sqlite3*

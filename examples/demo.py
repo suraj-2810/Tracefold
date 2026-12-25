@@ -92,15 +92,15 @@ def generate():
     DEST.mkdir(exist_ok=True)
     (DEST / "scope.json").write_text(
         json.dumps(
-            dict(
-                project="Juniper Ledger",
-                assessor="Demo analyst",
-                authorization="LAB-042 • Synthetic fixture",
-                assessed_on="2026-12-24",
-                build="104 → 105",
-                assets=["billing-api", "identity-api"],
-                demo=True,
-            ),
+            {
+                "project": "Juniper Ledger",
+                "assessor": "Demo analyst",
+                "authorization": "LAB-042 • Synthetic fixture",
+                "assessed_on": "2026-12-24",
+                "build": "104 → 105",
+                "assets": ["billing-api", "identity-api"],
+                "demo": True,
+            },
             indent=2,
         ),
         encoding="utf8",

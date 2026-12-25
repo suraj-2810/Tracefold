@@ -726,3 +726,71 @@ dialog select {
     font-size: 10pt;
   }
 }
+.trace {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-left: 3px solid #b84417;
+  background: #fff7ec;
+  overflow-wrap: anywhere;
+}
+.trace code {
+  display: block;
+  margin-top: 4px;
+}
+.path {
+  margin: 10px 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+.outcomes {
+  display: flex;
+  width: 140px;
+  height: 12px;
+}
+.outcomes .passed {
+  background: #719d8c;
+}
+.outcomes .failed {
+  background: #d64b1e;
+}
+.outcomes .unknown {
+  background: #a69d89;
+}
+.currentRun {
+  background: #e8f0ea;
+}
+@media (max-width: 520px) {
+  nav button {
+    font-size: 12px;
+  }
+  nav {
+    gap: 3px;
+  }
+  .filters select {
+    min-width: 125px;
+  }
+}
+@media (max-width: 360px) {
+  nav {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  nav button {
+    padding: 10px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: slide 0.18s ease-out;
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(16px);
+      opacity: 0.65;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+}
