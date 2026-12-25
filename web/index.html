@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'"
+    />
+    <title>Tracefold · Access review</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="word"><b class="mark"></b>Tracefold</div>
+        <nav aria-label="Assessment">
+          <button data-tab="Findings">Findings</button
+          ><button data-tab="Test matrix">Test matrix</button
+          ><button data-tab="Scope">Scope</button
+          ><button data-tab="Report">Report</button>
+        </nav>
+        <button class="save" id="save">Save review <span>↓</span></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <div>
+          <div class="eyebrow" id="meta"></div>
+          <h1 id="project"></h1>
+        </div>
+        <button id="print" class="primary">Export PDF <span>↓</span></button>
+      </div>
+      <section class="summary" id="summary"></section>
+      <section id="panel"></section>
+      <footer>
+        <span>Tracefold &nbsp; / &nbsp; Access control assessment</span
+        ><span id="foot"></span>
+      </footer>
+    </main>
+    <dialog id="detail" aria-label="Finding details"></dialog>
+    <div role="status" id="toast"></div>
+    <script type="application/json" id="data">
+      /*PAYLOAD*/
+    </script>
+    <script>
+      /*LOGIC*/
+    </script>
+  </body>
+</html>
