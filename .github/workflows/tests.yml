@@ -1,0 +1,21 @@
+name: Authorization regression tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the unit and integration suite
+        run: python3 -m unittest discover -s tests -v
+      - name: Verify that the corrected SQLite policy passes
+        run: python3 -m examples.retest
+      - name: Confirm that a failing assessment blocks the gate
+        run: |
+          status=0
+          python3 tracefold.py examples/ledger --gate -o build/negative || status=$?
+          test "$status" = 1
